@@ -1,0 +1,121 @@
+﻿@host = http://localhost:5204
+
+### Swagger / OpenAPI
+GET {{host}}/swagger
+Accept: text/html
+
+### Catalogue public
+GET {{host}}/api/livres?page=1&pageSize=5
+Accept: application/json
+
+### Recherche + filtre
+GET {{host}}/api/livres?recherche=Hugo&categorieId=1&tri=titre
+Accept: application/json
+
+### Detail d'un livre
+GET {{host}}/api/livres/1
+Accept: application/json
+
+### Auteurs
+GET {{host}}/api/auteurs
+Accept: application/json
+
+### Categories
+GET {{host}}/api/categories
+Accept: application/json
+
+### Connexion membre
+# @name connexion
+POST {{host}}/api/auth/connexion
+Content-Type: application/json
+
+{
+  "email": "membre@medialib.local",
+  "motDePasse": "Membre123!"
+}
+
+### Connexion bibliothecaire
+# @name connexionBiblio
+POST {{host}}/api/auth/connexion
+Content-Type: application/json
+
+{
+  "email": "biblio@medialib.local",
+  "motDePasse": "Biblio123!"
+}
+
+### Connexion admin
+# @name connexionAdmin
+POST {{host}}/api/auth/connexion
+Content-Type: application/json
+
+{
+  "email": "admin@medialib.local",
+  "motDePasse": "Admin123!"
+}
+
+### Profil du membre connecte
+GET {{host}}/api/auth/moi
+Authorization: Bearer {{connexion.response.body.$.accessToken}}
+Accept: application/json
+
+### Mes emprunts
+GET {{host}}/api/emprunts/moi
+Authorization: Bearer {{connexion.response.body.$.accessToken}}
+Accept: application/json
+
+### Emprunter un livre
+POST {{host}}/api/emprunts
+Authorization: Bearer {{connexion.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "livreId": 2
+}
+
+### Retourner un emprunt
+POST {{host}}/api/emprunts/1/retour
+Authorization: Bearer {{connexionBiblio.response.body.$.accessToken}}
+
+### Liste de tous les emprunts (bibliothecaire)
+GET {{host}}/api/emprunts?enCours=true
+Authorization: Bearer {{connexionBiblio.response.body.$.accessToken}}
+Accept: application/json
+
+### Creer un livre (bibliothecaire)
+POST {{host}}/api/livres
+Authorization: Bearer {{connexionBiblio.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "titre": "Le Petit Prince",
+  "isbn": "9782070612758",
+  "anneePublication": 1943,
+  "nombreExemplaires": 3,
+  "resume": "Un classique de la litterature.",
+  "couvertureUrl": null,
+  "auteurId": 1,
+  "categorieId": 1
+}
+
+### Lister les utilisateurs (admin)
+GET {{host}}/api/utilisateurs
+Authorization: Bearer {{connexionAdmin.response.body.$.accessToken}}
+Accept: application/json
+
+### Rafraichir le token
+POST {{host}}/api/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{connexion.response.body.$.refreshToken}}"
+}
+
+### Deconnexion
+POST {{host}}/api/auth/deconnexion
+Authorization: Bearer {{connexion.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{connexion.response.body.$.refreshToken}}"
+}

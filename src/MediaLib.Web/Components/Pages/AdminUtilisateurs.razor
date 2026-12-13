@@ -1,0 +1,167 @@
+@page "/admin/utilisateurs"
+@attribute [Authorize(Roles = "Admin")]
+@inject ApiClient Api
+
+<PageTitle>MediaLib · Administration</PageTitle>
+
+<h1 class="h3 mb-3">Administration des utilisateurs</h1>
+
+@if (_message is not null)
+{
+    <div class="alert alert-success">@_message</div>
+}
+
+@if (_erreur is not null)
+{
+    <div class="alert alert-danger">@_erreur</div>
+}
+
+<p class="text-muted">
+    Rôles disponibles : <strong>@string.Join(", ", Roles.Tous)</strong>.
+    Un utilisateur possède un seul rôle à la fois.
+</p>
+
+@if (_chargement)
+{
+    <p class="text-muted">Chargement des utilisateurs…</p>
+}
+else if (_utilisateurs.Count == 0)
+{
+    <div class="alert alert-info">Aucun utilisateur.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>Nom</th>
+                    <th>E-mail</th>
+                    <th>Inscription</th>
+                    <th>État</th>
+                    <th style="min-width: 160px;">Rôle</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var utilisateur in _utilisateurs)
+                {
+                    <tr>
+                        <td>@utilisateur.Prenom @utilisateur.Nom</td>
+                        <td>@utilisateur.Email</td>
+                        <td>@utilisateur.DateInscription.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                        <td>
+                            <span class="badge @(utilisateur.Actif ? "text-bg-success" : "text-bg-secondary")">
+                                @(utilisateur.Actif ? "Actif" : "Désactivé")
+                            </span>
+                        </td>
+                        <td>
+                            <select class="form-select form-select-sm"
+                                    value="@RoleActuel(utilisateur)"
+                                    @onchange="e => ChangerRoleAsync(utilisateur, e.Value?.ToString())"
+                                    disabled="@_traitement">
+                                @foreach (var role in Roles.Tous)
+                                {
+                                    <option value="@role">@role</option>
+                                }
+                            </select>
+                        </td>
+                        <td class="text-end">
+                            <button class="btn btn-sm @(utilisateur.Actif ? "btn-outline-danger" : "btn-outline-success")"
+                                    @onclick="() => BasculerActivationAsync(utilisateur)"
+                                    disabled="@_traitement">
+                                @(utilisateur.Actif ? "Désactiver" : "Activer")
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<UtilisateurDto> _utilisateurs = [];
+    private bool _chargement = true;
+    private bool _traitement;
+    private string? _erreur;
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ChargerAsync();
+    }
+
+    private async Task ChargerAsync()
+    {
+        _chargement = true;
+        var resultat = await Api.GetAsync<IReadOnlyList<UtilisateurDto>>("/api/utilisateurs");
+
+        if (resultat.Success && resultat.Value is not null)
+        {
+            _utilisateurs = resultat.Value;
+        }
+        else
+        {
+            _erreur = resultat.Error;
+        }
+
+        _chargement = false;
+    }
+
+    private static string RoleActuel(UtilisateurDto utilisateur) =>
+        utilisateur.Roles.FirstOrDefault() ?? Roles.Membre;
+
+    private async Task ChangerRoleAsync(UtilisateurDto utilisateur, string? role)
+    {
+        if (string.IsNullOrWhiteSpace(role) || role == RoleActuel(utilisateur))
+        {
+            return;
+        }
+
+        _traitement = true;
+        _erreur = null;
+        _message = null;
+
+        var resultat = await Api.PutAsync<ChangerRoleRequest, UtilisateurDto>(
+            $"/api/utilisateurs/{utilisateur.Id}/role",
+            new ChangerRoleRequest { Role = role });
+
+        if (resultat.Success)
+        {
+            _message = $"Rôle de {utilisateur.Prenom} {utilisateur.Nom} modifié en {role}.";
+            await ChargerAsync();
+        }
+        else
+        {
+            _erreur = resultat.Error;
+        }
+
+        _traitement = false;
+    }
+
+    private async Task BasculerActivationAsync(UtilisateurDto utilisateur)
+    {
+        _traitement = true;
+        _erreur = null;
+        _message = null;
+
+        var resultat = await Api.PutAsync<ActiverUtilisateurRequest, UtilisateurDto>(
+            $"/api/utilisateurs/{utilisateur.Id}/activation",
+            new ActiverUtilisateurRequest { Actif = !utilisateur.Actif });
+
+        if (resultat.Success)
+        {
+            _message = utilisateur.Actif
+                ? $"Le compte de {utilisateur.Prenom} {utilisateur.Nom} a été désactivé."
+                : $"Le compte de {utilisateur.Prenom} {utilisateur.Nom} a été activé.";
+            await ChargerAsync();
+        }
+        else
+        {
+            _erreur = resultat.Error;
+        }
+
+        _traitement = false;
+    }
+}

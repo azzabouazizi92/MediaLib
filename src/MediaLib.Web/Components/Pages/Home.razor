@@ -1,0 +1,106 @@
+﻿@page "/"
+@inject ApiClient Api
+
+<PageTitle>MediaLib · Accueil</PageTitle>
+
+<section class="hero mb-4">
+    <h1 class="display-5 fw-bold">Bienvenue à la médiathèque MediaLib</h1>
+    <p class="lead mb-3">
+        Consultez le catalogue, empruntez des ouvrages et suivez vos lectures. Une application moderne
+        pour remplacer le tableur de la médiathèque municipale.
+    </p>
+    <a class="btn btn-primary btn-lg" href="catalogue">Explorer le catalogue</a>
+    <AuthorizeView>
+        <NotAuthorized>
+            <a class="btn btn-outline-primary btn-lg ms-2" href="inscription">Créer un compte</a>
+        </NotAuthorized>
+    </AuthorizeView>
+</section>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card h-100 feature-card">
+            <div class="card-body">
+                <h5 class="card-title">Catalogue en ligne</h5>
+                <p class="card-text">Recherchez par titre, auteur ou ISBN, filtrez par catégorie et triez les résultats.</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 feature-card">
+            <div class="card-body">
+                <h5 class="card-title">Emprunts simples</h5>
+                <p class="card-text">Empruntez un livre en un clic pour 21 jours, avec un suivi des retours et des retards.</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100 feature-card">
+            <div class="card-body">
+                <h5 class="card-title">Gestion complète</h5>
+                <p class="card-text">Les bibliothécaires gèrent le catalogue et les emprunts, les administrateurs les comptes.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<h2 class="h4 mb-3">Derniers livres ajoutés</h2>
+
+@if (_chargement)
+{
+    <p class="text-muted">Chargement des derniers livres…</p>
+}
+else if (_erreur is not null)
+{
+    <div class="alert alert-danger">@_erreur</div>
+}
+else if (_derniers.Count == 0)
+{
+    <p class="text-muted">Aucun livre dans le catalogue pour le moment.</p>
+}
+else
+{
+    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
+        @foreach (var livre in _derniers)
+        {
+            <div class="col">
+                <div class="card h-100 book-card">
+                    <div class="card-body d-flex flex-column">
+                        <h5 class="card-title">@livre.Titre</h5>
+                        <h6 class="card-subtitle mb-2 text-muted">@livre.AuteurNom</h6>
+                        <p class="card-text small flex-grow-1">
+                            @(string.IsNullOrWhiteSpace(livre.Resume) ? "Pas de résumé disponible." : livre.Resume)
+                        </p>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="badge @(livre.Disponible ? "text-bg-success" : "text-bg-secondary")">
+                                @(livre.Disponible ? $"{livre.NombreDisponibles} disponible(s)" : "Indisponible")
+                            </span>
+                            <a class="btn btn-sm btn-outline-primary" href="@($"livres/{livre.Id}")">Détail</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<LivreDto> _derniers = [];
+    private bool _chargement = true;
+    private string? _erreur;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var resultat = await Api.GetAsync<PagedResult<LivreDto>>("/api/livres?page=1&pageSize=6&tri=recent");
+        if (resultat.Success && resultat.Value is not null)
+        {
+            _derniers = resultat.Value.Items;
+        }
+        else
+        {
+            _erreur = resultat.Error;
+        }
+
+        _chargement = false;
+    }
+}

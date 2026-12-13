@@ -1,0 +1,145 @@
+@page "/livres/{Id:int}"
+@inject ApiClient Api
+
+<PageTitle>MediaLib · Détail d'un livre</PageTitle>
+
+@if (_chargement)
+{
+    <p class="text-muted">Chargement du livre…</p>
+}
+else if (_livre is null)
+{
+    <div class="alert alert-warning">@(_erreur ?? "Livre introuvable.")</div>
+    <a class="btn btn-outline-primary" href="catalogue">Retour au catalogue</a>
+}
+else
+{
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="catalogue">Catalogue</a></li>
+            <li class="breadcrumb-item active" aria-current="page">@_livre.Titre</li>
+        </ol>
+    </nav>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                <div>
+                    <h1 class="h3 mb-1">@_livre.Titre</h1>
+                    <p class="text-muted mb-2">@_livre.AuteurNom · @_livre.CategorieLibelle · @_livre.AnneePublication</p>
+                </div>
+                <span class="badge fs-6 @(_livre.Disponible ? "text-bg-success" : "text-bg-secondary")">
+                    @(_livre.Disponible ? "Disponible" : "Indisponible")
+                </span>
+            </div>
+
+            <dl class="row mt-3 mb-0">
+                <dt class="col-sm-3">ISBN</dt>
+                <dd class="col-sm-9">@_livre.Isbn</dd>
+
+                <dt class="col-sm-3">Exemplaires</dt>
+                <dd class="col-sm-9">@_livre.NombreDisponibles disponible(s) sur @_livre.NombreExemplaires</dd>
+
+                <dt class="col-sm-3">Résumé</dt>
+                <dd class="col-sm-9">
+                    @(string.IsNullOrWhiteSpace(_livre.Resume) ? "Pas de résumé disponible." : _livre.Resume)
+                </dd>
+            </dl>
+
+            @if (_message is not null)
+            {
+                <div class="alert alert-success mt-3 mb-0">@_message</div>
+            }
+
+            @if (_erreurAction is not null)
+            {
+                <div class="alert alert-danger mt-3 mb-0">@_erreurAction</div>
+            }
+
+            <div class="mt-4">
+                <AuthorizeView>
+                    <Authorized>
+                        @if (_livre.Disponible)
+                        {
+                            <button class="btn btn-primary" @onclick="EmprunterAsync" disabled="@_enCours">
+                                @(_enCours ? "Emprunt en cours…" : "Emprunter ce livre")
+                            </button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-secondary" disabled>Aucun exemplaire disponible</button>
+                        }
+                        <span class="text-muted small ms-2">Durée de l'emprunt : 21 jours.</span>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a class="btn btn-primary" href="@($"connexion?returnUrl={Uri.EscapeDataString($"/livres/{Id}")}")">
+                            Se connecter pour emprunter
+                        </a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
+        </div>
+    </div>
+
+    <a class="btn btn-outline-secondary" href="catalogue">Retour au catalogue</a>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private LivreDto? _livre;
+    private bool _chargement = true;
+    private bool _enCours;
+    private string? _erreur;
+    private string? _erreurAction;
+    private string? _message;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await ChargerAsync();
+    }
+
+    private async Task ChargerAsync()
+    {
+        _chargement = true;
+        _erreur = null;
+
+        var resultat = await Api.GetAsync<LivreDto>($"/api/livres/{Id}");
+        if (resultat.Success && resultat.Value is not null)
+        {
+            _livre = resultat.Value;
+        }
+        else
+        {
+            _livre = null;
+            _erreur = resultat.Error;
+        }
+
+        _chargement = false;
+    }
+
+    private async Task EmprunterAsync()
+    {
+        _enCours = true;
+        _erreurAction = null;
+        _message = null;
+
+        var resultat = await Api.PostAsync<EmpruntCreateRequest, EmpruntDto>("/api/emprunts", new EmpruntCreateRequest
+        {
+            LivreId = Id
+        });
+
+        if (resultat.Success)
+        {
+            _message = "Emprunt enregistré. Pensez à le rendre avant la date prévue (21 jours).";
+            await ChargerAsync();
+        }
+        else
+        {
+            _erreurAction = resultat.Error;
+        }
+
+        _enCours = false;
+    }
+}

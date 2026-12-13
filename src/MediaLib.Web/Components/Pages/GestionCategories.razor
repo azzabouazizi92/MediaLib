@@ -1,0 +1,212 @@
+@page "/gestion/categories"
+@attribute [Authorize(Roles = "Bibliothecaire,Admin")]
+@inject ApiClient Api
+
+<PageTitle>MediaLib · Gestion des catégories</PageTitle>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <h1 class="h3 mb-0">Gestion des catégories</h1>
+    <button class="btn btn-primary" @onclick="Nouveau">Nouvelle catégorie</button>
+</div>
+
+@if (_message is not null)
+{
+    <div class="alert alert-success">@_message</div>
+}
+
+@if (_erreur is not null)
+{
+    <div class="alert alert-danger">@_erreur</div>
+}
+
+@if (_afficherFormulaire)
+{
+    <div class="card card-body mb-3">
+        <h2 class="h5 mb-3">@(_editionId is null ? "Créer une catégorie" : "Modifier la catégorie")</h2>
+
+        <EditForm Model="_modele" OnValidSubmit="EnregistrerAsync">
+            <DataAnnotationsValidator />
+            <ValidationSummary class="text-danger" />
+
+            <div class="mb-3">
+                <label class="form-label" for="libelle">Libellé</label>
+                <InputText id="libelle" class="form-control" @bind-Value="_modele.Libelle" />
+                <ValidationMessage For="() => _modele.Libelle" class="text-danger" />
+            </div>
+
+            <div>
+                <button class="btn btn-primary" type="submit" disabled="@_enCours">
+                    @(_enCours ? "Enregistrement…" : "Enregistrer")
+                </button>
+                <button class="btn btn-outline-secondary ms-2" type="button" @onclick="Annuler">Annuler</button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+@if (_chargement)
+{
+    <p class="text-muted">Chargement des catégories…</p>
+}
+else if (_categories.Count == 0)
+{
+    <div class="alert alert-info">Aucune catégorie enregistrée.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>Libellé</th>
+                    <th>Livres</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var categorie in _categories)
+                {
+                    <tr>
+                        <td>@categorie.Libelle</td>
+                        <td>@categorie.NombreLivres</td>
+                        <td class="text-end">
+                            @if (_idASupprimer == categorie.Id)
+                            {
+                                <span class="me-2 text-danger small">Confirmer la suppression ?</span>
+                                <button class="btn btn-danger btn-sm" @onclick="() => SupprimerAsync(categorie.Id)">Oui</button>
+                                <button class="btn btn-outline-secondary btn-sm ms-1" @onclick="AnnulerSuppression">Non</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-outline-primary btn-sm" @onclick="() => Editer(categorie)">Modifier</button>
+                                <button class="btn btn-outline-danger btn-sm ms-1" @onclick="() => DemanderSuppression(categorie.Id)">Supprimer</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<CategorieDto> _categories = [];
+    private CategorieCreateRequest _modele = new();
+    private int? _editionId;
+    private int? _idASupprimer;
+    private bool _afficherFormulaire;
+    private bool _chargement = true;
+    private bool _enCours;
+    private string? _erreur;
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ChargerAsync();
+    }
+
+    private async Task ChargerAsync()
+    {
+        _chargement = true;
+        var resultat = await Api.GetAsync<IReadOnlyList<CategorieDto>>("/api/categories");
+
+        if (resultat.Success && resultat.Value is not null)
+        {
+            _categories = resultat.Value;
+        }
+        else
+        {
+            _erreur = resultat.Error;
+        }
+
+        _chargement = false;
+    }
+
+    private void Nouveau()
+    {
+        _modele = new CategorieCreateRequest();
+        _editionId = null;
+        _afficherFormulaire = true;
+        _erreur = null;
+        _message = null;
+        _idASupprimer = null;
+    }
+
+    private void Editer(CategorieDto categorie)
+    {
+        _modele = new CategorieCreateRequest { Libelle = categorie.Libelle };
+        _editionId = categorie.Id;
+        _afficherFormulaire = true;
+        _erreur = null;
+        _message = null;
+        _idASupprimer = null;
+    }
+
+    private void Annuler()
+    {
+        _afficherFormulaire = false;
+        _modele = new CategorieCreateRequest();
+        _editionId = null;
+    }
+
+    private async Task EnregistrerAsync()
+    {
+        _enCours = true;
+        _erreur = null;
+        _message = null;
+
+        ApiResult<CategorieDto> resultat;
+        if (_editionId is null)
+        {
+            resultat = await Api.PostAsync<CategorieCreateRequest, CategorieDto>("/api/categories", _modele);
+        }
+        else
+        {
+            resultat = await Api.PutAsync<CategorieCreateRequest, CategorieDto>($"/api/categories/{_editionId}", _modele);
+        }
+
+        if (resultat.Success)
+        {
+            _message = _editionId is null ? "Catégorie créée." : "Catégorie mise à jour.";
+            _afficherFormulaire = false;
+            _modele = new CategorieCreateRequest();
+            _editionId = null;
+            await ChargerAsync();
+        }
+        else
+        {
+            _erreur = resultat.Error;
+        }
+
+        _enCours = false;
+    }
+
+    private void DemanderSuppression(int id)
+    {
+        _idASupprimer = id;
+    }
+
+    private void AnnulerSuppression()
+    {
+        _idASupprimer = null;
+    }
+
+    private async Task SupprimerAsync(int id)
+    {
+        _erreur = null;
+        _message = null;
+
+        var resultat = await Api.DeleteAsync($"/api/categories/{id}");
+        if (resultat.Success)
+        {
+            _message = "Catégorie supprimée.";
+            await ChargerAsync();
+        }
+        else
+        {
+            _erreur = resultat.Error;
+        }
+
+        _idASupprimer = null;
+    }
+}

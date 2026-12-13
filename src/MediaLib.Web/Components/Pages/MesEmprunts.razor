@@ -1,0 +1,130 @@
+@page "/mes-emprunts"
+@attribute [Authorize(Roles = "Membre,Bibliothecaire,Admin")]
+@inject ApiClient Api
+
+<PageTitle>MediaLib · Mes emprunts</PageTitle>
+
+<h1 class="h3 mb-3">Mes emprunts</h1>
+
+@if (_chargement)
+{
+    <p class="text-muted">Chargement de vos emprunts…</p>
+}
+else if (_erreur is not null)
+{
+    <div class="alert alert-danger">@_erreur</div>
+}
+else
+{
+    <h2 class="h5">Emprunts en cours (@_enCours.Count)</h2>
+
+    @if (_enCours.Count == 0)
+    {
+        <div class="alert alert-info">Vous n'avez aucun emprunt en cours.</div>
+    }
+    else
+    {
+        <div class="table-responsive mb-4">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th>Livre</th>
+                        <th>Emprunté le</th>
+                        <th>Retour prévu</th>
+                        <th>Statut</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var emprunt in _enCours)
+                    {
+                        <tr class="@(emprunt.EstEnRetard ? "table-danger" : string.Empty)">
+                            <td><a href="@($"livres/{emprunt.LivreId}")">@emprunt.LivreTitre</a></td>
+                            <td>@FormatDate(emprunt.DateEmprunt)</td>
+                            <td>@FormatDate(emprunt.DateRetourPrevue)</td>
+                            <td>
+                                @if (emprunt.EstEnRetard)
+                                {
+                                    <span class="badge text-bg-danger">En retard de @JoursRetard(emprunt) jour(s)</span>
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-success">Dans les délais</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <h2 class="h5">Historique (@_historique.Count)</h2>
+
+    @if (_historique.Count == 0)
+    {
+        <div class="alert alert-secondary">Aucun emprunt terminé pour le moment.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>Livre</th>
+                        <th>Emprunté le</th>
+                        <th>Retour prévu</th>
+                        <th>Rendu le</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var emprunt in _historique)
+                    {
+                        <tr>
+                            <td><a href="@($"livres/{emprunt.LivreId}")">@emprunt.LivreTitre</a></td>
+                            <td>@FormatDate(emprunt.DateEmprunt)</td>
+                            <td>@FormatDate(emprunt.DateRetourPrevue)</td>
+                            <td>@(emprunt.DateRetourEffective is null ? "-" : FormatDate(emprunt.DateRetourEffective.Value))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private IReadOnlyList<EmpruntDto> _enCours = [];
+    private IReadOnlyList<EmpruntDto> _historique = [];
+    private bool _chargement = true;
+    private string? _erreur;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ChargerAsync();
+    }
+
+    private async Task ChargerAsync()
+    {
+        _chargement = true;
+        _erreur = null;
+
+        var resultat = await Api.GetAsync<IReadOnlyList<EmpruntDto>>("/api/emprunts/moi");
+
+        if (resultat.Success && resultat.Value is not null)
+        {
+            _enCours = resultat.Value.Where(e => e.EstEnCours).OrderBy(e => e.DateRetourPrevue).ToList();
+            _historique = resultat.Value.Where(e => !e.EstEnCours).OrderByDescending(e => e.DateRetourEffective).ToList();
+        }
+        else
+        {
+            _erreur = resultat.Error;
+        }
+
+        _chargement = false;
+    }
+
+    private static string FormatDate(DateTime date) => date.ToLocalTime().ToString("dd/MM/yyyy");
+
+    private static int JoursRetard(EmpruntDto emprunt) =>
+        Math.Max(0, (DateTime.UtcNow.Date - emprunt.DateRetourPrevue.Date).Days);
+}

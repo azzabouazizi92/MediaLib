@@ -1,0 +1,38 @@
+# Build
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+artifacts/
+*.user
+*.suo
+.vs/
+
+# Outils
+.vscode/
+.idea/
+*.swp
+
+# Logs
+*.log
+logs/
+
+# Base de données locale
+*.db
+*.db-shm
+*.db-wal
+*.mdf
+*.ldf
+
+# Secrets locaux
+.env
+appsettings.Local.json
+secrets.json
+
+# Dépendances front
+node_modules/
+package-lock.json
+
+# Système
+Thumbs.db
+.DS_Store

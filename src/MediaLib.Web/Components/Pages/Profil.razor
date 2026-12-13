@@ -1,0 +1,130 @@
+@page "/profil"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject SessionService Session
+
+<PageTitle>MediaLib · Mon profil</PageTitle>
+
+<h1 class="h3 mb-3">Mon profil</h1>
+
+@if (_chargement)
+{
+    <p class="text-muted">Chargement du profil…</p>
+}
+else if (_erreur is not null)
+{
+    <div class="alert alert-danger">@_erreur</div>
+}
+else if (_profil is not null)
+{
+    <div class="row g-3">
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5">Informations du compte</h2>
+                    <dl class="row mb-0 mt-3">
+                        <dt class="col-sm-4">E-mail</dt>
+                        <dd class="col-sm-8">@_profil.Email</dd>
+
+                        <dt class="col-sm-4">Inscrit le</dt>
+                        <dd class="col-sm-8">@_profil.DateInscription.ToLocalTime().ToString("dd/MM/yyyy")</dd>
+
+                        <dt class="col-sm-4">Rôles</dt>
+                        <dd class="col-sm-8">@string.Join(", ", _profil.Roles)</dd>
+
+                        <dt class="col-sm-4">État</dt>
+                        <dd class="col-sm-8">
+                            <span class="badge @(_profil.Actif ? "text-bg-success" : "text-bg-secondary")">
+                                @(_profil.Actif ? "Actif" : "Désactivé")
+                            </span>
+                        </dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="card">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Modifier mes informations</h2>
+
+                    @if (_message is not null)
+                    {
+                        <div class="alert alert-success">@_message</div>
+                    }
+
+                    <EditForm Model="_modele" OnValidSubmit="EnregistrerAsync">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="text-danger" />
+
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="prenom">Prénom</label>
+                                <InputText id="prenom" class="form-control" @bind-Value="_modele.Prenom" />
+                                <ValidationMessage For="() => _modele.Prenom" class="text-danger" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="nom">Nom</label>
+                                <InputText id="nom" class="form-control" @bind-Value="_modele.Nom" />
+                                <ValidationMessage For="() => _modele.Nom" class="text-danger" />
+                            </div>
+                        </div>
+
+                        <button class="btn btn-primary mt-4" type="submit" disabled="@_enCours">
+                            @(_enCours ? "Enregistrement…" : "Enregistrer")
+                        </button>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private UtilisateurDto? _profil;
+    private readonly ProfilUpdateRequest _modele = new();
+    private bool _chargement = true;
+    private bool _enCours;
+    private string? _erreur;
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var resultat = await Api.GetAsync<UtilisateurDto>("/api/auth/moi");
+
+        if (resultat.Success && resultat.Value is not null)
+        {
+            _profil = resultat.Value;
+            _modele.Nom = resultat.Value.Nom;
+            _modele.Prenom = resultat.Value.Prenom;
+        }
+        else
+        {
+            _erreur = resultat.Error;
+        }
+
+        _chargement = false;
+    }
+
+    private async Task EnregistrerAsync()
+    {
+        _enCours = true;
+        _message = null;
+        _erreur = null;
+
+        var resultat = await Api.PutAsync<ProfilUpdateRequest, UtilisateurDto>("/api/auth/moi", _modele);
+
+        if (resultat.Success && resultat.Value is not null)
+        {
+            _profil = resultat.Value;
+            await Session.MettreAJourUtilisateurAsync(resultat.Value);
+            _message = "Profil mis à jour.";
+        }
+        else
+        {
+            _erreur = resultat.Error;
+        }
+
+        _enCours = false;
+    }
+}

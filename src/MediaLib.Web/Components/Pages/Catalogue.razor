@@ -1,0 +1,179 @@
+@page "/catalogue"
+@inject ApiClient Api
+
+<PageTitle>MediaLib · Catalogue</PageTitle>
+
+<h1 class="h3 mb-3">Catalogue</h1>
+
+<form class="card card-body mb-3" @onsubmit="RechercherAsync" @onsubmit:preventDefault>
+    <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label" for="recherche">Recherche</label>
+            <input id="recherche" class="form-control" placeholder="Titre, auteur ou ISBN" @bind="_recherche" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label" for="categorie">Catégorie</label>
+            <select id="categorie" class="form-select" @bind="_categorieId">
+                <option value="">Toutes les catégories</option>
+                @foreach (var categorie in _categories)
+                {
+                    <option value="@categorie.Id">@categorie.Libelle</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label" for="tri">Tri</label>
+            <select id="tri" class="form-select" @bind="_tri">
+                <option value="recent">Plus récents</option>
+                <option value="titre">Titre A → Z</option>
+                <option value="titre_desc">Titre Z → A</option>
+                <option value="annee_desc">Année décroissante</option>
+                <option value="annee">Année croissante</option>
+                <option value="ancien">Plus anciens</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-grid">
+            <button class="btn btn-primary" type="submit">Rechercher</button>
+        </div>
+    </div>
+</form>
+
+@if (_chargement)
+{
+    <p class="text-muted">Chargement du catalogue…</p>
+}
+else if (_erreur is not null)
+{
+    <div class="alert alert-danger">@_erreur</div>
+}
+else if (_resultat is null || _resultat.Items.Count == 0)
+{
+    <div class="alert alert-info">Aucun livre ne correspond à votre recherche.</div>
+}
+else
+{
+    <p class="text-muted">@_resultat.TotalCount livre(s) trouvé(s).</p>
+
+    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
+        @foreach (var livre in _resultat.Items)
+        {
+            <div class="col">
+                <div class="card h-100 book-card">
+                    <div class="card-body d-flex flex-column">
+                        <h5 class="card-title">@livre.Titre</h5>
+                        <h6 class="card-subtitle mb-2 text-muted">@livre.AuteurNom</h6>
+                        <p class="small text-muted mb-2">@livre.CategorieLibelle · @livre.AnneePublication</p>
+                        <p class="card-text small flex-grow-1">
+                            @(string.IsNullOrWhiteSpace(livre.Resume) ? "Pas de résumé disponible." : livre.Resume)
+                        </p>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="badge @(livre.Disponible ? "text-bg-success" : "text-bg-secondary")">
+                                @(livre.Disponible ? $"{livre.NombreDisponibles} disponible(s)" : "Indisponible")
+                            </span>
+                            <a class="btn btn-sm btn-outline-primary" href="@($"livres/{livre.Id}")">Détail</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (_resultat.TotalPages > 1)
+    {
+        <nav class="mt-4" aria-label="Pagination du catalogue">
+            <ul class="pagination justify-content-center">
+                <li class="page-item @(_resultat.Page <= 1 ? "disabled" : string.Empty)">
+                    <button class="page-link" @onclick="() => AllerPageAsync(_resultat.Page - 1)">Précédent</button>
+                </li>
+                @for (var numero = 1; numero <= _resultat.TotalPages; numero++)
+                {
+                    var pageCourante = numero;
+                    <li class="page-item @(pageCourante == _resultat.Page ? "active" : string.Empty)">
+                        <button class="page-link" @onclick="() => AllerPageAsync(pageCourante)">@pageCourante</button>
+                    </li>
+                }
+                <li class="page-item @(_resultat.Page >= _resultat.TotalPages ? "disabled" : string.Empty)">
+                    <button class="page-link" @onclick="() => AllerPageAsync(_resultat.Page + 1)">Suivant</button>
+                </li>
+            </ul>
+        </nav>
+    }
+}
+
+@code {
+    private const int TaillePage = 9;
+
+    private IReadOnlyList<CategorieDto> _categories = [];
+    private PagedResult<LivreDto>? _resultat;
+    private string _recherche = string.Empty;
+    private int? _categorieId;
+    private string _tri = "recent";
+    private int _page = 1;
+    private bool _chargement = true;
+    private string? _erreur;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var categories = await Api.GetAsync<IReadOnlyList<CategorieDto>>("/api/categories");
+        if (categories.Success && categories.Value is not null)
+        {
+            _categories = categories.Value;
+        }
+
+        await ChargerLivresAsync();
+    }
+
+    private async Task RechercherAsync()
+    {
+        _page = 1;
+        await ChargerLivresAsync();
+    }
+
+    private async Task AllerPageAsync(int page)
+    {
+        if (_resultat is null || page < 1 || page > _resultat.TotalPages)
+        {
+            return;
+        }
+
+        _page = page;
+        await ChargerLivresAsync();
+    }
+
+    private async Task ChargerLivresAsync()
+    {
+        _chargement = true;
+        _erreur = null;
+
+        var parametres = new List<string>
+        {
+            $"page={_page}",
+            $"pageSize={TaillePage}",
+            $"tri={Uri.EscapeDataString(_tri)}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(_recherche))
+        {
+            parametres.Add($"recherche={Uri.EscapeDataString(_recherche.Trim())}");
+        }
+
+        if (_categorieId.HasValue)
+        {
+            parametres.Add($"categorieId={_categorieId.Value}");
+        }
+
+        var resultat = await Api.GetAsync<PagedResult<LivreDto>>("/api/livres?" + string.Join("&", parametres));
+
+        if (resultat.Success && resultat.Value is not null)
+        {
+            _resultat = resultat.Value;
+        }
+        else
+        {
+            _resultat = null;
+            _erreur = resultat.Error;
+        }
+
+        _chargement = false;
+    }
+}

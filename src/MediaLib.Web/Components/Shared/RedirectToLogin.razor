@@ -1,0 +1,26 @@
+@inject NavigationManager Navigation
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || AuthenticationState is null)
+        {
+            return;
+        }
+
+        var etat = await AuthenticationState;
+
+        if (etat.User.Identity?.IsAuthenticated == true)
+        {
+            Navigation.NavigateTo("/acces-refuse", replace: true);
+            return;
+        }
+
+        var chemin = Navigation.ToBaseRelativePath(Navigation.Uri);
+        var urlRetour = "/" + chemin.TrimStart('/');
+        Navigation.NavigateTo($"/connexion?returnUrl={Uri.EscapeDataString(urlRetour)}", replace: true);
+    }
+}

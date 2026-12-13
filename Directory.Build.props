@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <NuGetAudit>false</NuGetAudit>
+    <TargetFramework>net9.0</TargetFramework>
+  </PropertyGroup>
+</Project>

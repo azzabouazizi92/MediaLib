@@ -1,0 +1,85 @@
+@page "/connexion"
+@inject SessionService Session
+@inject NavigationManager Navigation
+
+<PageTitle>MediaLib · Connexion</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-5">
+        <div class="card">
+            <div class="card-body">
+                <h1 class="h4 mb-3">Connexion</h1>
+
+                @if (_erreur is not null)
+                {
+                    <div class="alert alert-danger">@_erreur</div>
+                }
+
+                <EditForm Model="_modele" OnValidSubmit="SeConnecterAsync">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger" />
+
+                    <div class="mb-3">
+                        <label class="form-label" for="email">Adresse e-mail</label>
+                        <InputText id="email" class="form-control" @bind-Value="_modele.Email" />
+                        <ValidationMessage For="() => _modele.Email" class="text-danger" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="motdepasse">Mot de passe</label>
+                        <InputText id="motdepasse" type="password" class="form-control" @bind-Value="_modele.MotDePasse" />
+                        <ValidationMessage For="() => _modele.MotDePasse" class="text-danger" />
+                    </div>
+
+                    <button class="btn btn-primary w-100" type="submit" disabled="@_enCours">
+                        @(_enCours ? "Connexion…" : "Se connecter")
+                    </button>
+                </EditForm>
+
+                <p class="mt-3 mb-0">
+                    Pas encore de compte ?
+                    <a href="@($"inscription?returnUrl={Uri.EscapeDataString(ReturnUrl ?? "/")}")">Créer un compte</a>
+                </p>
+            </div>
+        </div>
+
+        <div class="alert alert-info small mt-3">
+            <strong>Comptes de démonstration</strong><br />
+            Membre : membre@medialib.local / Membre123!<br />
+            Bibliothécaire : biblio@medialib.local / Biblio123!<br />
+            Admin : admin@medialib.local / Admin123!
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    private readonly ConnexionRequest _modele = new();
+    private bool _enCours;
+    private string? _erreur;
+
+    private async Task SeConnecterAsync()
+    {
+        _enCours = true;
+        _erreur = null;
+
+        var resultat = await Session.ConnexionAsync(_modele);
+
+        if (!resultat.Success)
+        {
+            _erreur = resultat.Error;
+            _enCours = false;
+            return;
+        }
+
+        var destination = ReturnUrl;
+        if (string.IsNullOrWhiteSpace(destination) || !destination.StartsWith('/') || destination.StartsWith("//"))
+        {
+            destination = "/";
+        }
+
+        Navigation.NavigateTo(destination, replace: true);
+    }
+}

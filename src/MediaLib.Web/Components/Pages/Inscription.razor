@@ -1,0 +1,136 @@
+@page "/inscription"
+@inject SessionService Session
+@inject NavigationManager Navigation
+
+<PageTitle>MediaLib · Inscription</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-md-7 col-lg-6">
+        <div class="card">
+            <div class="card-body">
+                <h1 class="h4 mb-3">Créer un compte</h1>
+
+                @if (_erreur is not null)
+                {
+                    <div class="alert alert-danger">@_erreur</div>
+                }
+
+                <EditForm Model="_modele" OnValidSubmit="SInscrireAsync">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger" />
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="prenom">Prénom</label>
+                            <InputText id="prenom" class="form-control" @bind-Value="_modele.Prenom" />
+                            <ValidationMessage For="() => _modele.Prenom" class="text-danger" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="nom">Nom</label>
+                            <InputText id="nom" class="form-control" @bind-Value="_modele.Nom" />
+                            <ValidationMessage For="() => _modele.Nom" class="text-danger" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="email">Adresse e-mail</label>
+                            <InputText id="email" class="form-control" @bind-Value="_modele.Email" />
+                            <ValidationMessage For="() => _modele.Email" class="text-danger" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="motdepasse">Mot de passe</label>
+                            <InputText id="motdepasse" type="password" class="form-control" @bind-Value="_modele.MotDePasse" />
+                            <ValidationMessage For="() => _modele.MotDePasse" class="text-danger" />
+                            <div class="form-text">8 caractères minimum, une majuscule et un chiffre.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="confirmation">Confirmation</label>
+                            <InputText id="confirmation" type="password" class="form-control" @bind-Value="_modele.ConfirmationMotDePasse" />
+                            <ValidationMessage For="() => _modele.ConfirmationMotDePasse" class="text-danger" />
+                        </div>
+                    </div>
+
+                    <button class="btn btn-primary w-100 mt-4" type="submit" disabled="@_enCours">
+                        @(_enCours ? "Création du compte…" : "S'inscrire")
+                    </button>
+                </EditForm>
+
+                <p class="mt-3 mb-0">
+                    Déjà inscrit ?
+                    <a href="@($"connexion?returnUrl={Uri.EscapeDataString(ReturnUrl ?? "/")}")">Se connecter</a>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    private readonly InscriptionForm _modele = new();
+    private bool _enCours;
+    private string? _erreur;
+
+    private async Task SInscrireAsync()
+    {
+        _enCours = true;
+        _erreur = null;
+
+        var inscription = await Session.InscriptionAsync(new InscriptionRequest
+        {
+            Nom = _modele.Nom,
+            Prenom = _modele.Prenom,
+            Email = _modele.Email,
+            MotDePasse = _modele.MotDePasse
+        });
+
+        if (!inscription.Success)
+        {
+            _erreur = inscription.Error;
+            _enCours = false;
+            return;
+        }
+
+        var connexion = await Session.ConnexionAsync(new ConnexionRequest
+        {
+            Email = _modele.Email,
+            MotDePasse = _modele.MotDePasse
+        });
+
+        if (!connexion.Success)
+        {
+            Navigation.NavigateTo("/connexion", replace: true);
+            return;
+        }
+
+        var destination = ReturnUrl;
+        if (string.IsNullOrWhiteSpace(destination) || !destination.StartsWith('/') || destination.StartsWith("//"))
+        {
+            destination = "/";
+        }
+
+        Navigation.NavigateTo(destination, replace: true);
+    }
+
+    private class InscriptionForm
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Le prénom est obligatoire.")]
+        [System.ComponentModel.DataAnnotations.StringLength(100, MinimumLength = 2)]
+        public string Prenom { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Le nom est obligatoire.")]
+        [System.ComponentModel.DataAnnotations.StringLength(100, MinimumLength = 2)]
+        public string Nom { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "L'adresse e-mail est obligatoire.")]
+        [System.ComponentModel.DataAnnotations.EmailAddress(ErrorMessage = "L'adresse e-mail n'est pas valide.")]
+        public string Email { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Le mot de passe est obligatoire.")]
+        [System.ComponentModel.DataAnnotations.MinLength(8, ErrorMessage = "Le mot de passe doit contenir au moins 8 caractères.")]
+        public string MotDePasse { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "La confirmation est obligatoire.")]
+        [System.ComponentModel.DataAnnotations.Compare(nameof(MotDePasse), ErrorMessage = "Les mots de passe ne correspondent pas.")]
+        public string ConfirmationMotDePasse { get; set; } = string.Empty;
+    }
+}
